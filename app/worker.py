@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
 from app.database import get_engine
+from app.incidents import update_incident
 
 
 def check_next(client: httpx.Client) -> bool:
@@ -26,12 +27,13 @@ def check_next(client: httpx.Client) -> bool:
             status = None
         elapsed = round((time.monotonic() - start) * 1000)
         is_up = status == monitor["expected_status"]
-        connection.execute(text("""
+        checked_at = connection.execute(text("""
             UPDATE monitors SET checked_at = statement_timestamp(),
                 next_check_at = statement_timestamp() + interval_seconds * interval '1 second',
                 is_up = :is_up, status_code = :status, latency_ms = :elapsed
-            WHERE id = :id
-        """), dict(id=monitor["id"], is_up=is_up, status=status, elapsed=elapsed))
+            WHERE id = :id RETURNING checked_at
+        """), dict(id=monitor["id"], is_up=is_up, status=status, elapsed=elapsed)).scalar_one()
+        update_incident(connection, monitor["id"], is_up, checked_at)
     logging.info("Monitor %s: up=%s HTTP=%s elapsed=%sms", monitor["id"], is_up, status, elapsed)
     return True
 
