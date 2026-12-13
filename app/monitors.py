@@ -30,3 +30,31 @@ def create_monitor(data: MonitorCreate) -> Monitor:
     with get_engine().begin() as connection:
         row = connection.execute(query, data.model_dump(mode="json")).mappings().one()
         return Monitor.model_validate(row)
+
+
+class MonitorStatus(Monitor):
+    checked_at: datetime | None
+    is_up: bool | None
+    status_code: int | None
+    latency_ms: int | None
+
+
+_MONITOR_STATUS_QUERY = """
+    SELECT m.id, m.name, m.url, m.interval_seconds, m.expected_status,
+           m.next_check_at, m.checked_at, m.is_up, m.status_code, m.latency_ms
+    FROM monitors m JOIN users u ON u.id = m.user_id
+    WHERE u.username = 'demo'
+"""
+
+
+def list_monitors() -> list[MonitorStatus]:
+    with get_engine().connect() as connection:
+        rows = connection.execute(text(_MONITOR_STATUS_QUERY + " ORDER BY m.id")).mappings()
+        return [MonitorStatus.model_validate(row) for row in rows]
+
+
+def get_monitor(monitor_id: int) -> MonitorStatus | None:
+    with get_engine().connect() as connection:
+        query = text(_MONITOR_STATUS_QUERY + " AND m.id = :monitor_id")
+        row = connection.execute(query, {"monitor_id": monitor_id}).mappings().one_or_none()
+        return MonitorStatus.model_validate(row) if row is not None else None
