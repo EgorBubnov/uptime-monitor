@@ -1,6 +1,10 @@
 from fastapi import FastAPI, HTTPException
 
-from app.monitors import Monitor, MonitorCreate, MonitorStatus, create_monitor, get_monitor, list_monitors
+from app.incidents import list_incidents
+from app.monitors import (
+    Monitor, MonitorCreate, MonitorStatus, create_monitor, delete_monitor,
+    get_monitor, list_monitors, update_monitor,
+)
 
 from app.notifications import ChannelCreate, register_channel
 
@@ -33,3 +37,26 @@ def show_monitor(monitor_id: int) -> MonitorStatus:
     if monitor is None:
         raise HTTPException(status_code=404, detail="Monitor not found")
     return monitor
+
+
+@app.put("/monitors/{monitor_id}")
+def edit_monitor(monitor_id: int, data: MonitorCreate) -> MonitorStatus:
+    monitor = update_monitor(monitor_id, data)
+    if monitor is None:
+        raise HTTPException(status_code=404, detail="Monitor not found")
+    return monitor
+
+
+@app.delete("/monitors/{monitor_id}", status_code=204)
+def remove_monitor(monitor_id: int):
+    """Delete the monitor and its incident history."""
+    if not delete_monitor(monitor_id):
+        raise HTTPException(status_code=404, detail="Monitor not found")
+
+
+@app.get("/monitors/{monitor_id}/incidents")
+def show_incidents(monitor_id: int) -> list[dict]:
+    incidents = list_incidents(monitor_id)
+    if incidents is None:
+        raise HTTPException(status_code=404, detail="Monitor not found")
+    return incidents

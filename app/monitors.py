@@ -58,3 +58,40 @@ def get_monitor(monitor_id: int) -> MonitorStatus | None:
         query = text(_MONITOR_STATUS_QUERY + " AND m.id = :monitor_id")
         row = connection.execute(query, {"monitor_id": monitor_id}).mappings().one_or_none()
         return MonitorStatus.model_validate(row) if row is not None else None
+
+
+def update_monitor(monitor_id: int, data: MonitorCreate) -> MonitorStatus | None:
+    with get_engine().begin() as connection:
+        current = connection.execute(text(_MONITOR_STATUS_QUERY + """
+            AND m.id = :id FOR UPDATE OF m
+        """), {"id": monitor_id}).mappings().one_or_none()
+        if current is None:
+            return None
+
+        values = data.model_dump(mode="json")
+        if current["url"] != values["url"] or current["expected_status"] != data.expected_status:
+            connection.execute(text("""
+                UPDATE incidents SET ended_at = statement_timestamp()
+                WHERE monitor_id = :id AND ended_at IS NULL
+            """), {"id": monitor_id})
+            connection.execute(text("""
+                UPDATE monitors SET checked_at = NULL, is_up = NULL,
+                    status_code = NULL, latency_ms = NULL WHERE id = :id
+            """), {"id": monitor_id})
+
+        row = connection.execute(text("""
+            UPDATE monitors SET name = :name, url = :url,
+                interval_seconds = :interval_seconds, expected_status = :expected_status,
+                next_check_at = statement_timestamp()
+            WHERE id = :id RETURNING *
+        """), {**values, "id": monitor_id}).mappings().one()
+        return MonitorStatus.model_validate(row)
+
+
+def delete_monitor(monitor_id: int) -> bool:
+    with get_engine().begin() as connection:
+        result = connection.execute(text("""
+            DELETE FROM monitors WHERE id = :id
+            AND user_id = (SELECT id FROM users WHERE username = 'demo')
+        """), {"id": monitor_id})
+        return result.rowcount == 1
