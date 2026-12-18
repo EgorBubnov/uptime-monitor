@@ -40,18 +40,8 @@ def export_checks():
         if not rows:
             return
 
-        host = os.getenv("CLICKHOUSE_HOST", "127.0.0.1")
-        port = os.getenv("CLICKHOUSE_PORT", "8123")
         try:
-            response = httpx.post(
-                f"http://{host}:{port}/",
-                auth=("uptime", os.environ["CLICKHOUSE_PASSWORD"]),
-                params={"query": INSERT_QUERY, "wait_end_of_query": "1"},
-                content="\n".join(format_check(row) for row in rows),
-                timeout=5,
-                trust_env=False,
-            )
-            response.raise_for_status()
+            clickhouse_query(INSERT_QUERY, "\n".join(format_check(row) for row in rows))
         except (httpx.HTTPError, httpx.InvalidURL, KeyError) as error:
             logging.warning("ClickHouse export deferred: %s", type(error).__name__)
             return
@@ -60,3 +50,18 @@ def export_checks():
             text("DELETE FROM pending_checks WHERE check_id = ANY(:ids)"),
             {"ids": [row["check_id"] for row in rows]},
         )
+
+
+def clickhouse_query(query: str, content: str = "") -> httpx.Response:
+    host = os.getenv("CLICKHOUSE_HOST", "127.0.0.1")
+    port = os.getenv("CLICKHOUSE_PORT", "8123")
+    response = httpx.post(
+        f"http://{host}:{port}/",
+        auth=("uptime", os.environ["CLICKHOUSE_PASSWORD"]),
+        params={"query": query, "wait_end_of_query": "1", "output_format_json_quote_64bit_integers": "0"},
+        content=content,
+        timeout=5,
+        trust_env=False,
+    )
+    response.raise_for_status()
+    return response
