@@ -1,5 +1,3 @@
-"""Create the monitoring schema and demo user."""
-
 from alembic import op
 
 revision = "0001"

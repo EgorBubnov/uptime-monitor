@@ -1,5 +1,3 @@
-"""Queue completed checks until ClickHouse acknowledges them."""
-
 from alembic import op
 
 revision = "0003"
