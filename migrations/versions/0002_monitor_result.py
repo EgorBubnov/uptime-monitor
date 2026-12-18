@@ -1,5 +1,3 @@
-"""Store the most recent availability check."""
-
 from alembic import op
 
 revision = "0002"

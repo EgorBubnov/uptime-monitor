@@ -6,8 +6,10 @@ from dotenv import load_dotenv
 from sqlalchemy import URL, create_engine
 
 
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
 def database_url() -> URL:
-    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
     return URL.create(
         "postgresql+psycopg",
         username="uptime",

@@ -5,6 +5,7 @@ import httpx
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
+from app.analytics import export_checks
 from app.database import get_engine
 from app.incidents import update_incident
 from app.notifications import deliver_webhooks
@@ -20,10 +21,14 @@ def check_next(client: httpx.Client) -> bool:
         if monitor is None:
             return False
 
+        timed_out = False
         start = time.monotonic()
         try:
             with client.stream("GET", monitor["url"]) as response:
                 status = response.status_code
+        except httpx.TimeoutException:
+            timed_out = True
+            status = None
         except (httpx.RequestError, httpx.InvalidURL):
             status = None
         elapsed = round((time.monotonic() - start) * 1000)
@@ -35,6 +40,16 @@ def check_next(client: httpx.Client) -> bool:
             WHERE id = :id RETURNING checked_at
         """), dict(id=monitor["id"], is_up=is_up, status=status, elapsed=elapsed)).scalar_one()
         incident_id = update_incident(connection, monitor["id"], is_up, checked_at)
+        connection.execute(text("""
+            INSERT INTO pending_checks
+                (monitor_id, checked_at, is_up, status_code, latency_ms, timed_out, incident_opened)
+            SELECT id, checked_at, is_up, status_code, latency_ms, :timed_out, :opened
+            FROM monitors WHERE id = :id
+        """), {
+            "id": monitor["id"],
+            "timed_out": timed_out,
+            "opened": not is_up and incident_id is not None,
+        })
         if incident_id is not None:
             channels = connection.execute(text("""
                 SELECT id, webhook_url FROM notification_channels WHERE user_id = :user_id
@@ -54,9 +69,13 @@ def check_next(client: httpx.Client) -> bool:
 
 def main():
     logging.basicConfig(level=logging.INFO)
+    next_export = 0
     with httpx.Client(timeout=5.0) as client:
         while True:
             try:
+                if time.monotonic() >= next_export:
+                    export_checks()
+                    next_export = time.monotonic() + 5
                 if not check_next(client):
                     time.sleep(1)
             except OperationalError:
