@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 
 import httpx
@@ -9,6 +10,15 @@ from app.analytics import export_checks
 from app.database import get_engine
 from app.incidents import update_incident
 from app.notifications import deliver_webhooks
+
+
+def monitor_url(url: str) -> str:
+    local_api = os.getenv("LOCAL_API_URL")
+    if local_api:
+        for origin in ("http://127.0.0.1:18080/", "http://localhost:18080/"):
+            if url.startswith(origin):
+                return local_api.rstrip("/") + "/" + url.removeprefix(origin)
+    return url
 
 
 def check_next(client: httpx.Client) -> bool:
@@ -24,7 +34,7 @@ def check_next(client: httpx.Client) -> bool:
         timed_out = False
         start = time.monotonic()
         try:
-            with client.stream("GET", monitor["url"]) as response:
+            with client.stream("GET", monitor_url(monitor["url"])) as response:
                 status = response.status_code
         except httpx.TimeoutException:
             timed_out = True

@@ -1,0 +1,12 @@
+**
+!pyproject.toml
+!app/
+!app/*.py
+!alembic.ini
+!migrations/
+!migrations/env.py
+!migrations/script.py.mako
+!migrations/versions/
+!migrations/versions/*.py
+**/__pycache__/
+**/*.pyc
