@@ -1,17 +1,27 @@
 services:
-  api:
+  migrate:
     build: .
-    image: uptime-monitor:local
-    environment: &database_env
+    image: ${COMPOSE_PROJECT_NAME}-app:local
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    environment: &postgres_env
       POSTGRES_HOST: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      CLICKHOUSE_HOST: clickhouse
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
-    ports:
-      - "127.0.0.1:18080:8000"
     depends_on:
       postgres:
         condition: service_healthy
+
+  api:
+    pull_policy: never
+    image: ${COMPOSE_PROJECT_NAME}-app:local
+    environment: &database_env
+      <<: *postgres_env
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${API_PORT:-18080}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
       clickhouse:
         condition: service_healthy
     healthcheck:
@@ -22,8 +32,8 @@ services:
       start_period: 5s
 
   worker:
-    build: .
-    image: uptime-monitor:local
+    pull_policy: never
+    image: ${COMPOSE_PROJECT_NAME}-app:local
     command: ["python", "-m", "app.worker"]
     environment:
       <<: *database_env
