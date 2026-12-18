@@ -8,7 +8,10 @@ from app.monitors import (
 
 from app.notifications import ChannelCreate, register_channel
 
+from app.reports import router as reports_router
+
 app = FastAPI(title="Uptime Monitor")
+app.include_router(reports_router)
 
 
 @app.get("/health")
@@ -49,7 +52,6 @@ def edit_monitor(monitor_id: int, data: MonitorCreate) -> MonitorStatus:
 
 @app.delete("/monitors/{monitor_id}", status_code=204)
 def remove_monitor(monitor_id: int):
-    """Delete the monitor and its incident history."""
     if not delete_monitor(monitor_id):
         raise HTTPException(status_code=404, detail="Monitor not found")
 
