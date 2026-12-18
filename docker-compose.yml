@@ -2,7 +2,7 @@ services:
   api:
     build: .
     image: uptime-monitor:local
-    environment:
+    environment: &database_env
       POSTGRES_HOST: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       CLICKHOUSE_HOST: clickhouse
@@ -20,6 +20,18 @@ services:
       timeout: 3s
       retries: 5
       start_period: 5s
+
+  worker:
+    build: .
+    image: uptime-monitor:local
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *database_env
+      LOCAL_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: on-failure
 
   postgres:
     image: postgres:17-alpine
